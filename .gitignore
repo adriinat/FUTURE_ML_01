@@ -1,4 +1,32 @@
+# Virtual environment
 .venv/
+venv/
+
+# Python cache
 __pycache__/
 *.pyc
+*.pyo
+*.pyd
+
+# Streamlit cache
+.streamlit/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Environment variables
 .env
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Logs
+*.log
+
+# Power BI generated files
+*.pbix
+
+# Local CSV outputs
+forecast_powerbi.csv
+sales_powerbi_full.csv

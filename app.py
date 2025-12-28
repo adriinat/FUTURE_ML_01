@@ -1,4 +1,5 @@
 import streamlit as st
+
 from sales_forecasting import (
     load_data,
     aggregate_data,
@@ -8,49 +9,119 @@ from sales_forecasting import (
     calculate_metrics,
     plot_prophet_forecast,
     plot_regression,
-    export_forecast
+    export_forecast,
+    export_full_powerbi_data
 )
 
-st.set_page_config(page_title="AI Sales Forecasting Dashboard", layout="wide")
-st.title(" AI-Powered Sales Forecasting Dashboard")
+# -------------------------------------------------
+# Streamlit Page Config
+# -------------------------------------------------
+st.set_page_config(
+    page_title="AI Sales Forecasting Dashboard",
+    layout="wide"
+)
 
-uploaded_file = st.file_uploader("Upload Retail Sales CSV", type=["csv"])
+st.title("📊 AI-Powered Sales Forecasting Dashboard")
 
-if uploaded_file:
-    df = load_data(uploaded_file)
 
-    # Aggregation option
-    freq = st.selectbox("Select Data Frequency", ["Daily", "Weekly", "Monthly"])
+# -------------------------------------------------
+# Caching for Performance
+# -------------------------------------------------
+@st.cache_data(show_spinner=False)
+def load_and_prepare_data(file, freq):
+    df = load_data(file)
     if freq != "Daily":
         df = aggregate_data(df, freq)
-
     df = preprocess_data(df)
+    return df
 
-    st.subheader(" Historical Data")
+
+@st.cache_resource(show_spinner=True)
+def train_model(df, forecast_days):
+    return train_prophet_model(df, forecast_days)
+
+
+# -------------------------------------------------
+# File Upload
+# -------------------------------------------------
+uploaded_file = st.file_uploader(
+    "Upload Retail Sales CSV",
+    type=["csv"]
+)
+
+if uploaded_file is not None:
+
+    # -------------------------------------------------
+    # Data Frequency Selection
+    # -------------------------------------------------
+    freq = st.selectbox(
+        "Select Data Frequency",
+        ["Daily", "Weekly", "Monthly"]
+    )
+
+    df = load_and_prepare_data(uploaded_file, freq)
+
+    # -------------------------------------------------
+    # Data Preview
+    # -------------------------------------------------
+    st.subheader("📁 Historical Sales Data")
     st.dataframe(df.head())
 
-    forecast_days = st.slider("Forecast Horizon", 7, 180, 30)
+    # -------------------------------------------------
+    # Forecast Horizon
+    # -------------------------------------------------
+    forecast_days = st.slider(
+        "Forecast Horizon (Days)",
+        min_value=7,
+        max_value=180,
+        value=30
+    )
 
-    # Prophet model
-    model, forecast = train_prophet_model(df, forecast_days)
+    # -------------------------------------------------
+    # Prophet Forecast
+    # -------------------------------------------------
+    model, forecast = train_model(df, forecast_days)
 
-    st.subheader(" Prophet Forecast")
+    st.subheader("🔮 Prophet Forecast")
     st.pyplot(plot_prophet_forecast(model, forecast))
 
-    # Regression baseline
+    # -------------------------------------------------
+    # Regression Baseline
+    # -------------------------------------------------
     df_reg, reg_model = train_regression_model(df)
-    st.subheader(" Regression Baseline")
+
+    st.subheader("📉 Linear Regression Baseline")
     st.pyplot(plot_regression(df_reg))
 
-    # Evaluation metrics
-    mae, rmse = calculate_metrics(df_reg['sales'], df_reg['regression_pred'])
+    # -------------------------------------------------
+    # Evaluation Metrics
+    # -------------------------------------------------
+    mae, rmse = calculate_metrics(
+        df_reg['sales'],
+        df_reg['regression_pred']
+    )
 
-    st.subheader(" Evaluation Metrics (Regression)")
+    st.subheader("📐 Evaluation Metrics (Regression)")
     col1, col2 = st.columns(2)
     col1.metric("MAE", f"{mae:.2f}")
     col2.metric("RMSE", f"{rmse:.2f}")
 
-    # Export for Power BI
-    if st.button("⬇ Export Forecast for Power BI"):
-        filename = export_forecast(forecast)
-        st.success(f"Forecast exported as {filename}")
+    # -------------------------------------------------
+    # Power BI Export Section
+    # -------------------------------------------------
+    st.subheader("📊 Power BI Export")
+
+    col1, col2 = st.columns(2)
+
+    with col1:
+        if st.button("⬇ Export Forecast Only"):
+            filename = export_forecast(forecast)
+            st.success(f"Forecast exported as `{filename}`")
+
+    with col2:
+        if st.button("⬇ Export Actual + Forecast"):
+            filename = export_full_powerbi_data(df, forecast)
+            st.success(f"Power BI file exported as `{filename}`")
+
+else:
+    st.info("⬆ Please upload a retail sales CSV file to begin.")
